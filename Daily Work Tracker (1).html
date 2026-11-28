@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily Work Tracker</title>
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--tx:#1d1d1b;--mut:#6f6e68;--ac:#2f5bea;--bd:#e3e1d9;--dot:#e0662b;--ok:#2e9e5b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17171a;--card:#222226;--tx:#f0efe9;--mut:#9b9a93;--ac:#7b9bff;--bd:#35353b;--dot:#ff8a52;--ok:#4cc27e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17171a;--card:#222226;--tx:#f0efe9;--mut:#9b9a93;--ac:#7b9bff;--bd:#35353b;--dot:#ff8a52;--ok:#4cc27e;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px;max-width:560px;margin:0 auto}
+h1{font-size:20px;margin:4px 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:14px}
+.nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.nav b{font-size:17px}
+button{font:inherit;color:var(--tx);background:none;border:1px solid var(--bd);border-radius:8px;padding:6px 12px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.dow{font-size:12px;color:var(--mut);padding:4px 0}
+.d{position:relative;aspect-ratio:1;border:0;border-radius:10px;padding:0;font-size:15px;background:none}
+.d:hover{background:var(--bg)}
+.d.today{border:1px solid var(--ac)}
+.d.sel{background:var(--ac);color:#fff}
+.d.has::after{content:"";position:absolute;bottom:5px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--dot)}
+.d.sel.has::after{background:#fff}
+h2{font-size:17px;margin:0 0 10px}
+.task{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.task input[type=text]{flex:1;min-width:0;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px}
+.task input[type=checkbox]{width:20px;height:20px;accent-color:var(--ok)}
+.task.done input[type=text]{text-decoration:line-through;color:var(--mut)}
+textarea{width:100%;min-height:90px;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;resize:vertical}
+.row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:var(--mut);font-size:13px}
+label.l{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+</style></head><body>
+<h1>Daily Work Tracker</h1>
+<div class="card">
+  <div class="nav"><button id="prev" aria-label="Previous month">‹</button><b id="mt"></b><button id="next" aria-label="Next month">›</button></div>
+  <div class="grid" id="grid"></div>
+  <div class="row"><span></span><button id="tod">Today</button></div>
+</div>
+<div class="card">
+  <h2 id="dt"></h2>
+  <div id="tasks"></div>
+  <button id="add">+ Add task</button>
+  <label class="l" for="notes">Notes</label>
+  <textarea id="notes" placeholder="What did you do on this day?"></textarea>
+  <div class="row"><span id="st">Loading…</span><span>Edit any date anytime</span></div>
+</div>
+<script>
+(function(){
+var M=["January","February","March","April","May","June","July","August","September","October","November","December"];
+var $=function(i){return document.getElementById(i)};
+var today=new Date(),cur=new Date(today.getFullYear(),today.getMonth(),1),sel=key(today);
+var data={},col=null,timer=null,useLS=false;
+function p2(n){return n<10?"0"+n:""+n}
+function key(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())}
+function pretty(k){var a=k.split("-");return a[2]+"-"+a[1]+"-"+a[0]}
+function has(k){var e=data[k];return e&&((e.notes&&e.notes.trim())||(e.tasks&&e.tasks.length))}
+function setStatus(t){$("st").textContent=t}
+function lsGet(){try{return JSON.parse(localStorage.getItem("wt")||"{}")}catch(e){return{}}}
+function lsSet(){try{localStorage.setItem("wt",JSON.stringify(data))}catch(e){}}
+
+function cal(){
+  $("mt").textContent=M[cur.getMonth()]+" "+cur.getFullYear();
+  var g=$("grid");g.textContent="";
+  ["S","M","T","W","T","F","S"].forEach(function(x){var s=document.createElement("div");s.className="dow";s.textContent=x;g.appendChild(s)});
+  var first=cur.getDay(),n=new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate(),i;
+  for(i=0;i<first;i++)g.appendChild(document.createElement("div"));
+  for(i=1;i<=n;i++){
+    var k=cur.getFullYear()+"-"+p2(cur.getMonth()+1)+"-"+p2(i),b=document.createElement("button");
+    b.className="d"+(k===key(today)?" today":"")+(k===sel?" sel":"")+(has(k)?" has":"");
+    b.textContent=i;b.dataset.k=k;
+    b.onclick=function(){sel=this.dataset.k;render()};
+    g.appendChild(b);
+  }
+}
+function render(){cal();$("dt").textContent=pretty(sel);
+  var e=data[sel]||{tasks:[],notes:""},box=$("tasks");box.textContent="";
+  (e.tasks||[]).forEach(function(t,idx){
+    var r=document.createElement("div");r.className="task"+(t.done?" done":"");
+    var c=document.createElement("input");c.type="checkbox";c.checked=!!t.done;
+    c.onchange=function(){upd(function(x){x.tasks[idx].done=c.checked});r.classList.toggle("done",c.checked)};
+    var tx=document.createElement("input");tx.type="text";tx.value=t.t||"";tx.placeholder="Task";
+    tx.oninput=function(){upd(function(x){x.tasks[idx].t=tx.value})};
+    var x=document.createElement("button");x.textContent="✕";x.setAttribute("aria-label","Delete task");
+    x.onclick=function(){upd(function(y){y.tasks.splice(idx,1)});render()};
+    r.appendChild(c);r.appendChild(tx);r.appendChild(x);box.appendChild(r);
+  });
+  $("notes").value=e.notes||"";
+}
+function upd(fn){
+  var e=data[sel]||(data[sel]={tasks:[],notes:""});if(!e.tasks)e.tasks=[];
+  fn(e);setStatus("Saving…");clearTimeout(timer);var k=sel;
+  timer=setTimeout(function(){save(k);cal()},500);
+}
+function save(k){
+  var e=data[k];
+  if(useLS||!col){lsSet();setStatus("Saved on this device");return}
+  var doc=col.doc(k);
+  var op=has(k)?doc.set({tasks:e.tasks||[],notes:e.notes||""}):doc.delete();
+  op.then(function(){setStatus("Saved ✓")}).catch(function(){setStatus("Couldn’t save – try again")});
+}
+$("add").onclick=function(){upd(function(e){e.tasks.push({t:"",done:false})});render()};
+$("notes").oninput=function(){upd(function(e){e.notes=$("notes").value})};
+$("prev").onclick=function(){cur=new Date(cur.getFullYear(),cur.getMonth()-1,1);cal()};
+$("next").onclick=function(){cur=new Date(cur.getFullYear(),cur.getMonth()+1,1);cal()};
+$("tod").onclick=function(){cur=new Date(today.getFullYear(),today.getMonth(),1);sel=key(today);render()};
+
+function fallback(){useLS=true;data=lsGet();setStatus("Saved on this device");render()}
+render();
+var fb=setTimeout(function(){if(!col)fallback()},10000);
+Promise.all([claude.use("db"),claude.use("user")]).then(function(r){
+  var db=r[0],u=r[1];
+  if(!db||!u)return;
+  return u.id().then(function(id){
+    if(!id)return;
+    clearTimeout(fb);
+    col=db.collection("data/users/"+id);
+    col.onSnapshot(function(s){
+      if(timer)return;
+      var d={};s.docs.forEach(function(x){d[x.id]=x.data()});
+      data=d;setStatus("Synced ✓");render();
+    },function(){fallback()});
+  });
+}).catch(function(){});
+})();
+</script></body></html>
